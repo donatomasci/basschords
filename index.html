@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Bass Chart Analyzer</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:#090909;color:#e0e0e0;font-family:'Segoe UI',system-ui,sans-serif;
+    padding:10px 12px;max-width:540px;margin:0 auto;-webkit-text-size-adjust:100%;}
+  .mono{font-family:'SF Mono','Fira Code','Menlo',monospace;}
+  h1{font-size:18px;font-weight:800;color:#f5f5f5;text-align:center;}
+  .sub{font-size:10px;color:#555;text-align:center;margin-top:2px;}
+  
+  .presets{display:flex;gap:5px;overflow-x:auto;margin:10px 0;padding-bottom:4px;-ms-overflow-style:none;scrollbar-width:none;}
+  .presets::-webkit-scrollbar{display:none;}
+  .preset-btn{padding:5px 10px;border-radius:7px;border:1px solid #1a1a1a;background:#121212;
+    color:#777;font-size:10px;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0;}
+  .preset-btn.active{border-color:#f59e0b55;background:#f59e0b10;color:#fbbf24;}
+  
+  /* Menu overlay */
+  .menu-trigger{width:100%;padding:10px 16px;border-radius:10px;border:1px solid #252525;
+    background:#111;color:#ccc;font-size:14px;font-weight:600;cursor:pointer;
+    display:flex;justify-content:space-between;align-items:center;margin:10px 0;}
+  .menu-trigger .arrow{color:#f59e0b;font-size:12px;transition:transform 0.2s;}
+  .menu-trigger.open .arrow{transform:rotate(180deg);}
+  .menu-trigger .current{color:#f59e0b;font-weight:700;}
+  
+  .menu-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;
+    background:rgba(0,0,0,0.92);z-index:100;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    padding:0;}
+  .menu-overlay.open{display:block;}
+  .menu-inner{max-width:540px;margin:0 auto;padding:12px 14px;min-height:100%;}
+  .menu-header{display:flex;justify-content:space-between;align-items:center;
+    padding:8px 0 12px;border-bottom:1px solid #222;margin-bottom:12px;position:sticky;top:0;
+    background:rgba(0,0,0,0.95);z-index:2;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);}
+  .menu-title{font-size:16px;font-weight:800;color:#f5f5f5;}
+  .menu-close{padding:6px 14px;border-radius:8px;border:1px solid #333;background:#1a1a1a;
+    color:#ccc;font-size:13px;cursor:pointer;}
+  
+  .menu-search{width:100%;padding:10px 14px;border-radius:8px;border:1px solid #252525;
+    background:#0e0e0e;color:#ddd;font-size:14px;outline:none;margin-bottom:14px;}
+  .menu-search:focus{border-color:#f59e0b55;}
+  .menu-search::placeholder{color:#444;}
+  
+  .menu-cat{margin-bottom:16px;}
+  .menu-cat-title{font-size:11px;font-weight:700;color:#f59e0b;text-transform:uppercase;
+    letter-spacing:1.5px;padding:0 0 6px;border-bottom:1px solid #1a1a1a;margin-bottom:8px;}
+  .menu-item{display:flex;justify-content:space-between;align-items:center;
+    padding:12px 14px;border-radius:8px;border:1px solid #181818;background:#0e0e0e;
+    cursor:pointer;margin-bottom:4px;transition:all 0.15s;}
+  .menu-item:active{background:#1a1a1a;border-color:#f59e0b44;}
+  .menu-item.active{border-color:#f59e0b55;background:#f59e0b08;}
+  .menu-item-name{font-size:14px;font-weight:600;color:#ddd;}
+  .menu-item.active .menu-item-name{color:#fbbf24;}
+  .menu-item-key{font-size:11px;color:#555;font-family:monospace;}
+  .menu-item.hidden{display:none;}
+  
+  textarea{width:100%;min-height:100px;padding:10px;background:#111;border:1px solid #252525;
+    border-radius:8px;color:#ddd;font-size:13px;font-family:'SF Mono','Fira Code',monospace;
+    line-height:1.5;resize:vertical;outline:none;}
+  textarea:focus{border-color:#f59e0b55;}
+  
+  .btn-analyze{width:100%;padding:10px;margin-top:6px;border-radius:8px;border:none;
+    background:linear-gradient(135deg,#f59e0b,#d97706);color:#000;font-size:13px;
+    font-weight:700;cursor:pointer;}
+  .btn-analyze:disabled{background:#222;color:#555;cursor:default;}
+  .btn-edit{padding:4px 12px;border-radius:5px;border:1px solid #222;background:#121212;
+    color:#777;font-size:10px;cursor:pointer;margin-bottom:10px;}
+  
+  .chart-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;}
+  .sec-label{grid-column:1/-1;padding:6px 0 2px;border-bottom:1px solid #1a1a1a;
+    font-size:11px;font-weight:700;color:#f59e0b;text-transform:uppercase;letter-spacing:1.5px;}
+  .sec-label.mt{margin-top:6px;}
+  
+  .bar-cell{background:#0e0e0e;border-radius:6px;padding:4px 2px 2px;border:1px solid #181818;
+    cursor:pointer;transition:border 0.15s;min-height:40px;}
+  .bar-cell.selected{background:#161616;border-color:#f59e0b33;}
+  .bar-cell:active{background:#181818;}
+  
+  .chord-name{text-align:center;font-weight:700;line-height:1.2;}
+  
+  .detail-panel{margin-top:12px;background:#111;border-radius:10px;padding:12px;border:1px solid #252525;}
+  .detail-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;}
+  .detail-symbol{font-size:18px;font-weight:800;}
+  .detail-info{font-size:9px;color:#666;font-family:monospace;background:#1a1a1a;padding:2px 8px;border-radius:4px;}
+  .detail-intervals{display:flex;justify-content:center;gap:10px;margin-top:4px;}
+  .iv-box{text-align:center;padding:2px 8px;border-radius:4px;}
+  .iv-label{font-size:8px;color:#555;font-family:monospace;}
+  .iv-value{font-size:11px;font-weight:700;font-family:monospace;}
+  
+  .stats{margin-top:12px;padding:10px 14px;background:#0e0e0e;border-radius:8px;
+    border:1px solid #1a1a1a;display:flex;justify-content:space-around;text-align:center;}
+  .stat-num{font-size:18px;font-weight:700;}
+  .stat-label{font-size:9px;color:#555;}
+  .footer{font-size:9px;color:#333;text-align:center;margin-top:10px;font-style:italic;}
+</style>
+</head>
+<body>
+
+<h1>Bass Chart Analyzer</h1>
+<p class="sub">Siglato → voicing con voice leading ottimale</p>
+
+<div class="menu-trigger" id="menu-trigger" onclick="toggleMenu()">
+  <span>📖 <span id="current-standard">Scegli uno standard...</span></span>
+  <span class="arrow">▼</span>
+</div>
+
+<div class="menu-overlay" id="menu-overlay">
+  <div class="menu-inner">
+    <div class="menu-header">
+      <span class="menu-title">Standard (35)</span>
+      <button class="menu-close" onclick="toggleMenu()">✕ Chiudi</button>
+    </div>
+    <input class="menu-search" id="menu-search" type="text" placeholder="Cerca standard..." autocomplete="off" autocorrect="off">
+    <div id="menu-list"></div>
+  </div>
+</div>
+
+<div id="minfret-bar" style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:6px;">
+  <span style="font-size:10px;color:#888;">Tasto minimo:</span>
+  <div id="minfret-btns" style="display:flex;gap:3px;"></div>
+</div>
+
+<div id="strings-bar" style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px;">
+  <span style="font-size:10px;color:#888;">Corde:</span>
+  <div id="strings-btns" style="display:flex;gap:3px;"></div>
+</div>
+
+<div id="input-area">
+  <textarea id="chart-input" placeholder="Dm7 | G7 | Cmaj7 | Cmaj7&#10;[A] per sezioni · | tra battute&#10;Due accordi per battuta: Dm7 G7"></textarea>
+  <button class="btn-analyze" id="btn-analyze" disabled>Analizza</button>
+</div>
+
+<div id="edit-area" style="display:none;">
+  <button class="btn-edit" id="btn-edit">✏️ Modifica</button>
+</div>
+
+<div id="chart-display" style="display:none;">
+  <div class="chart-grid" id="chart-grid"></div>
+  <div id="detail" class="detail-panel" style="display:none;"></div>
+  <div class="stats" id="stats"></div>
+  <p class="footer" id="footer"></p>
+</div>
+
+<script>
+// ═══ THEORY ═══
+const NOTES=["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
+const ENH={"Cb":"B","C#":"C♯","Db":"D♭","D#":"E♭","Eb":"E♭","E#":"F","F#":"F♯",
+  "Gb":"G♭","G#":"A♭","Ab":"A♭","A#":"B♭","Bb":"B♭","B#":"C"};
+const nn=n=>NOTES.includes(n)?n:(ENH[n]||n);
+const nti=n=>{const i=NOTES.indexOf(nn(n));return i>=0?i:0;};
+const SO={E:4,A:9,D:2,G:7,B:11};
+const grf=(s,ri)=>{let f=(ri-SO[s]+12)%12;return f===0?12:f;};
+
+// ═══ CHORD PARSER ═══
+const CT=[
+  {p:["maj7","Maj7","M7","Δ7","Δ","MA7","△7","△"],t:"maj7"},
+  {p:["m7b5","m7♭5","min7b5","-7b5","-7♭5","ø7","ø","Ø7","Ø","ø"],t:"min7b5"},
+  {p:["dim7","°7","o7","O7"],t:"dim7"},{p:["dim","°","o","O"],t:"dim7"},
+  {p:["m9","min9","-9"],t:"min9"},{p:["m7","min7","-7","mi7"],t:"min7"},
+  {p:["m6","min6","-6"],t:"min6"},
+  {p:["mMaj7","mM7","m(maj7)","mΔ7"],t:"minmaj7"},
+  {p:["m","min","-","mi"],t:"min7"},
+  {p:["9sus4","9sus","sus9"],t:"9sus4"},{p:["sus4","sus"],t:"sus4"},{p:["sus2"],t:"sus2"},
+  {p:["13"],t:"dom13"},{p:["11"],t:"dom11"},
+  {p:["9"],t:"dom9"},
+  {p:["7#9","7♯9","7alt"],t:"dom7alt"},
+  {p:["7b9","7♭9"],t:"dom7b9"},
+  {p:["7#5","7♯5","7+"],t:"dom7s5"},
+  {p:["7#11","7♯11"],t:"dom7s11"},
+  {p:["7sus","7sus4"],t:"7sus"},
+  {p:["7"],t:"dom7"},
+  {p:["maj9","M9","Δ9"],t:"maj9"},
+  {p:["6/9","69"],t:"six9"},{p:["6"],t:"maj6"},
+  {p:["aug","+"],t:"aug"},{p:["add9"],t:"add9"},
+];
+
+function parseChord(s){
+  if(!s||!s.trim()||s==="N.C."||s==="NC")return null;
+  if(s==="%")return "%";
+  s=s.trim();
+  let r=s[0],rest=s.slice(1);
+  if(rest.length>0&&"#♯b♭".includes(rest[0])){r+=rest[0];rest=rest.slice(1);}
+  const rn=nn(r),ri=nti(rn);
+  let bass=null;const si=rest.indexOf("/");
+  if(si>=0){bass=nn(rest.slice(si+1));rest=rest.slice(0,si);}
+  rest=rest.replace(/[()]/g,"");
+  let type="maj7";let found=false;
+  for(const c of CT){for(const p of c.p){if(rest===p||rest.startsWith(p)){type=c.t;found=true;break;}}if(found)break;}
+  if(!found&&rest==="")type="maj7";
+  return{root:rn,rootIdx:ri,type,bass,symbol:s};
+}
+
+// ═══ SHAPES ═══
+const SA={
+  min7:{E:0,D:0,G:0,iv:{E:"R",D:"♭7",G:"♭3"}},
+  dom7:{E:0,D:0,G:1,iv:{E:"R",D:"♭7",G:"3"}},
+  maj7:{E:0,D:1,G:1,iv:{E:"R",D:"7",G:"3"}},
+  min7b5:{E:0,D:0,G:-1,iv:{E:"R",D:"♭7",G:"♭3"}},
+  dim7:{E:0,D:-1,G:-1,iv:{E:"R",D:"♭♭7",G:"♭3"}},
+  dom9:{E:0,D:0,G:1,iv:{E:"R",D:"♭7",G:"3"}},
+  min9:{E:0,D:0,G:0,iv:{E:"R",D:"♭7",G:"♭3"}},
+  maj9:{E:0,D:1,G:1,iv:{E:"R",D:"7",G:"3"}},
+  dom7alt:{E:0,D:0,G:1,iv:{E:"R",D:"♭7",G:"3"}},
+  dom7b9:{E:0,D:0,G:1,iv:{E:"R",D:"♭7",G:"3"}},
+  dom7s5:{E:0,D:0,G:2,iv:{E:"R",D:"♭7",G:"♯5"}},
+  dom7s11:{E:0,D:0,G:1,iv:{E:"R",D:"♭7",G:"3"}},
+  "7sus":{E:0,D:0,G:2,iv:{E:"R",D:"♭7",G:"4"}},
+  dom11:{E:0,D:0,G:1,iv:{E:"R",D:"♭7",G:"3"}},
+  dom13:{E:0,D:0,G:1,iv:{E:"R",D:"♭7",G:"3"}},
+  sus4:{E:0,D:0,G:2,iv:{E:"R",D:"♭7",G:"4"}},
+  sus2:{E:0,D:0,G:-1,iv:{E:"R",D:"♭7",G:"2"}},
+  "9sus4":{E:0,D:0,G:2,iv:{E:"R",D:"♭7",G:"4"}},
+  aug:{E:0,D:1,G:2,iv:{E:"R",D:"7",G:"♯5"}},
+  min6:{E:0,D:-1,G:0,iv:{E:"R",D:"6",G:"♭3"}},
+  maj6:{E:0,D:-1,G:1,iv:{E:"R",D:"6",G:"3"}},
+  six9:{E:0,D:-1,G:1,iv:{E:"R",D:"6",G:"3"}},
+  add9:{E:0,D:1,G:1,iv:{E:"R",D:"7",G:"3"}},
+  minmaj7:{E:0,D:1,G:0,iv:{E:"R",D:"7",G:"♭3"}},
+};
+const SB={
+  min7:{A:0,D:-2,G:0,iv:{A:"R",D:"♭3",G:"♭7"}},
+  dom7:{A:0,D:-1,G:0,iv:{A:"R",D:"3",G:"♭7"}},
+  maj7:{A:0,D:-1,G:1,iv:{A:"R",D:"3",G:"7"}},
+  min7b5:{A:0,D:-2,G:-1,iv:{A:"R",D:"♭3",G:"♭♭7"}},
+  dim7:{A:0,D:-3,G:-1,iv:{A:"R",D:"♭3",G:"♭♭7"}},
+  dom9:{A:0,D:-1,G:0,iv:{A:"R",D:"3",G:"♭7"}},
+  min9:{A:0,D:-2,G:0,iv:{A:"R",D:"♭3",G:"♭7"}},
+  maj9:{A:0,D:-1,G:1,iv:{A:"R",D:"3",G:"7"}},
+  dom7alt:{A:0,D:-1,G:0,iv:{A:"R",D:"3",G:"♭7"}},
+  dom7b9:{A:0,D:-1,G:0,iv:{A:"R",D:"3",G:"♭7"}},
+  dom7s5:{A:0,D:-1,G:1,iv:{A:"R",D:"3",G:"♭7"}},
+  dom7s11:{A:0,D:-1,G:0,iv:{A:"R",D:"3",G:"♭7"}},
+  "7sus":{A:0,D:0,G:0,iv:{A:"R",D:"4",G:"♭7"}},
+  dom11:{A:0,D:-1,G:0,iv:{A:"R",D:"3",G:"♭7"}},
+  dom13:{A:0,D:-1,G:0,iv:{A:"R",D:"3",G:"♭7"}},
+  sus4:{A:0,D:0,G:0,iv:{A:"R",D:"4",G:"♭7"}},
+  sus2:{A:0,D:-3,G:0,iv:{A:"R",D:"2",G:"♭7"}},
+  "9sus4":{A:0,D:0,G:0,iv:{A:"R",D:"4",G:"♭7"}},
+  aug:{A:0,D:-1,G:2,iv:{A:"R",D:"3",G:"♯5"}},
+  min6:{A:0,D:-2,G:-1,iv:{A:"R",D:"♭3",G:"6"}},
+  maj6:{A:0,D:-1,G:-1,iv:{A:"R",D:"3",G:"6"}},
+  six9:{A:0,D:-1,G:-1,iv:{A:"R",D:"3",G:"6"}},
+  add9:{A:0,D:-1,G:1,iv:{A:"R",D:"3",G:"7"}},
+  minmaj7:{A:0,D:-2,G:1,iv:{A:"R",D:"♭3",G:"7"}},
+};
+
+// ─── 5-STRING SHAPES: R(B) + 5th(E) + guide tones(D+G), skip A ───
+// Shape C: R(B) + 5(E) + 7th(D) + 3rd(G) — 4 notes, skip A
+const SC={
+  min7:{B:0,E:2,D:-5,G:-5,iv:{B:"R",E:"5",D:"♭7",G:"♭3"}},
+  dom7:{B:0,E:2,D:-5,G:-4,iv:{B:"R",E:"5",D:"♭7",G:"3"}},
+  maj7:{B:0,E:2,D:-4,G:-4,iv:{B:"R",E:"5",D:"7",G:"3"}},
+  min7b5:{B:0,E:1,D:-5,G:-5,iv:{B:"R",E:"♭5",D:"♭7",G:"♭3"}},
+  dim7:{B:0,E:1,D:-6,G:-5,iv:{B:"R",E:"♭5",D:"♭♭7",G:"♭3"}},
+  dom9:{B:0,E:2,D:-5,G:-4,iv:{B:"R",E:"5",D:"♭7",G:"3"}},
+  min9:{B:0,E:2,D:-5,G:-5,iv:{B:"R",E:"5",D:"♭7",G:"♭3"}},
+  maj9:{B:0,E:2,D:-4,G:-4,iv:{B:"R",E:"5",D:"7",G:"3"}},
+  dom7alt:{B:0,E:2,D:-5,G:-4,iv:{B:"R",E:"5",D:"♭7",G:"3"}},
+  dom7b9:{B:0,E:2,D:-5,G:-4,iv:{B:"R",E:"5",D:"♭7",G:"3"}},
+  dom7s5:{B:0,E:3,D:-5,G:-4,iv:{B:"R",E:"♯5",D:"♭7",G:"3"}},
+  dom7s11:{B:0,E:2,D:-5,G:-4,iv:{B:"R",E:"5",D:"♭7",G:"3"}},
+  "7sus":{B:0,E:2,D:-5,G:-3,iv:{B:"R",E:"5",D:"♭7",G:"4"}},
+  dom11:{B:0,E:2,D:-5,G:-4,iv:{B:"R",E:"5",D:"♭7",G:"3"}},
+  dom13:{B:0,E:2,D:-5,G:-4,iv:{B:"R",E:"5",D:"♭7",G:"3"}},
+  sus4:{B:0,E:2,D:-5,G:-3,iv:{B:"R",E:"5",D:"♭7",G:"4"}},
+  sus2:{B:0,E:2,D:-5,G:-7,iv:{B:"R",E:"5",D:"♭7",G:"2"}},
+  "9sus4":{B:0,E:2,D:-5,G:-3,iv:{B:"R",E:"5",D:"♭7",G:"4"}},
+  aug:{B:0,E:3,D:-4,G:-4,iv:{B:"R",E:"♯5",D:"7",G:"3"}},
+  min6:{B:0,E:2,D:-6,G:-5,iv:{B:"R",E:"5",D:"6",G:"♭3"}},
+  maj6:{B:0,E:2,D:-6,G:-4,iv:{B:"R",E:"5",D:"6",G:"3"}},
+  six9:{B:0,E:2,D:-6,G:-4,iv:{B:"R",E:"5",D:"6",G:"3"}},
+  add9:{B:0,E:2,D:-4,G:-4,iv:{B:"R",E:"5",D:"7",G:"3"}},
+  minmaj7:{B:0,E:2,D:-4,G:-5,iv:{B:"R",E:"5",D:"7",G:"♭3"}},
+};
+// Shape D: R(B) + 5(E) + 3rd(D) + 7th(G) — 4 notes, skip A, compact
+const SD={
+  min7:{B:0,E:2,D:0,G:2,iv:{B:"R",E:"5",D:"♭3",G:"♭7"}},
+  dom7:{B:0,E:2,D:1,G:2,iv:{B:"R",E:"5",D:"3",G:"♭7"}},
+  maj7:{B:0,E:2,D:1,G:3,iv:{B:"R",E:"5",D:"3",G:"7"}},
+  min7b5:{B:0,E:1,D:0,G:2,iv:{B:"R",E:"♭5",D:"♭3",G:"♭7"}},
+  dim7:{B:0,E:1,D:0,G:1,iv:{B:"R",E:"♭5",D:"♭3",G:"♭♭7"}},
+  dom9:{B:0,E:2,D:1,G:2,iv:{B:"R",E:"5",D:"3",G:"♭7"}},
+  min9:{B:0,E:2,D:0,G:2,iv:{B:"R",E:"5",D:"♭3",G:"♭7"}},
+  maj9:{B:0,E:2,D:1,G:3,iv:{B:"R",E:"5",D:"3",G:"7"}},
+  dom7alt:{B:0,E:2,D:1,G:2,iv:{B:"R",E:"5",D:"3",G:"♭7"}},
+  dom7b9:{B:0,E:2,D:1,G:2,iv:{B:"R",E:"5",D:"3",G:"♭7"}},
+  dom7s5:{B:0,E:3,D:1,G:2,iv:{B:"R",E:"♯5",D:"3",G:"♭7"}},
+  dom7s11:{B:0,E:2,D:1,G:2,iv:{B:"R",E:"5",D:"3",G:"♭7"}},
+  "7sus":{B:0,E:2,D:2,G:2,iv:{B:"R",E:"5",D:"4",G:"♭7"}},
+  dom11:{B:0,E:2,D:1,G:2,iv:{B:"R",E:"5",D:"3",G:"♭7"}},
+  dom13:{B:0,E:2,D:1,G:2,iv:{B:"R",E:"5",D:"3",G:"♭7"}},
+  sus4:{B:0,E:2,D:2,G:2,iv:{B:"R",E:"5",D:"4",G:"♭7"}},
+  sus2:{B:0,E:2,D:-2,G:2,iv:{B:"R",E:"5",D:"2",G:"♭7"}},
+  "9sus4":{B:0,E:2,D:2,G:2,iv:{B:"R",E:"5",D:"4",G:"♭7"}},
+  aug:{B:0,E:3,D:1,G:3,iv:{B:"R",E:"♯5",D:"3",G:"7"}},
+  min6:{B:0,E:2,D:0,G:1,iv:{B:"R",E:"5",D:"♭3",G:"6"}},
+  maj6:{B:0,E:2,D:1,G:1,iv:{B:"R",E:"5",D:"3",G:"6"}},
+  six9:{B:0,E:2,D:1,G:1,iv:{B:"R",E:"5",D:"3",G:"6"}},
+  add9:{B:0,E:2,D:1,G:3,iv:{B:"R",E:"5",D:"3",G:"7"}},
+  minmaj7:{B:0,E:2,D:0,G:3,iv:{B:"R",E:"5",D:"♭3",G:"7"}},
+};
+
+let globalStringCount=4;
+
+function getFrets(shape,rootStr,rootIdx){
+  const rf=grf(rootStr,rootIdx);
+  const f={};for(const[s,off] of Object.entries(shape)){if(s==="iv")continue;f[s]=rf+off;}
+  return{frets:f,rootFret:rf};
+}
+// Same but with root shifted +12 for higher position
+function getFretsHigh(shape,rootStr,rootIdx){
+  let rf=grf(rootStr,rootIdx);
+  // use the upper octave position
+  const f={};for(const[s,off] of Object.entries(shape)){if(s==="iv")continue;f[s]=(rf+12)+off;}
+  return{frets:f,rootFret:rf+12};
+}
+function vDist(p,n){if(!p)return 0;const pv=Object.values(p),nv=Object.values(n);
+  return Math.abs(pv.reduce((a,b)=>a+b,0)/pv.length-nv.reduce((a,b)=>a+b,0)/nv.length);}
+
+function fretsOk(frets,minFret){
+  return Object.values(frets).every(f=>f>=minFret);
+}
+
+let globalMinFret=4; // default: avoid frets below 4
+
+function optimize(chords){
+  const mf=globalMinFret;
+  const is5=globalStringCount===5;
+  const r=[];let pf=null;
+  for(const ch of chords){
+    if(!ch||ch==="%"){r.push(null);continue;}
+    const sa=SA[ch.type],sb=SB[ch.type];
+    const sc=is5?SC[ch.type]:null,sd=is5?SD[ch.type]:null;
+    if(!sa&&!sb&&!sc&&!sd){r.push(null);continue;}
+    
+    // Generate candidates: all shapes × normal/high position
+    const candidates=[];
+    const tryShape=(shape,label,rootStr)=>{
+      if(!shape)return;
+      const v=getFrets(shape,rootStr,ch.rootIdx);
+      if(fretsOk(v.frets,mf))candidates.push({sh:label,shapeData:shape,frets:v.frets,rf:v.rootFret});
+      else{const vh=getFretsHigh(shape,rootStr,ch.rootIdx);
+        if(fretsOk(vh.frets,mf))candidates.push({sh:label,shapeData:shape,frets:vh.frets,rf:vh.rootFret});}
+    };
+    tryShape(sa,"A","E");
+    tryShape(sb,"B","A");
+    tryShape(sc,"C","B");
+    tryShape(sd,"D","B");
+    
+    // Fallback
+    if(candidates.length===0){
+      if(sa){const v=getFrets(sa,"E",ch.rootIdx);candidates.push({sh:"A",shapeData:sa,frets:v.frets,rf:v.rootFret});}
+      if(sb){const v=getFrets(sb,"A",ch.rootIdx);candidates.push({sh:"B",shapeData:sb,frets:v.frets,rf:v.rootFret});}
+      if(sd){const v=getFrets(sd,"B",ch.rootIdx);candidates.push({sh:"D",shapeData:sd,frets:v.frets,rf:v.rootFret});}
+    }
+    
+    let best=candidates[0];
+    if(pf&&candidates.length>1){
+      let bestDist=Infinity;
+      for(const cand of candidates){
+        const d=vDist(pf,cand.frets);
+        if(d<bestDist){bestDist=d;best=cand;}
+      }
+    }
+    
+    pf=best.frets;
+    r.push({...ch,...best});
+  }
+  return r;
+}
+
+// ═══ PARSER ═══
+function parseChart(text){
+  if(!text.trim())return[];
+  const bars=[];
+  for(const line of text.split("\n").filter(l=>l.trim())){
+    const t=line.trim();
+    if(t.startsWith("[")||t.startsWith("//")){bars.push({type:"sec",label:t.replace(/[\[\]]/g,"").replace(/^\/\/\s*/,"")});continue;}
+    for(const seg of t.split("|").map(s=>s.trim()).filter(s=>s)){
+      if(seg==="%"){
+        const prev=bars.filter(b=>b.type==="bar").pop();
+        if(prev)bars.push({type:"bar",chords:prev.chords.map(c=>({...c}))});
+        continue;
+      }
+      const chs=seg.split(/\s+/).map(parseChord).filter(c=>c&&c!=="%");
+      if(chs.length>0)bars.push({type:"bar",chords:chs});
+    }
+  }
+  return bars;
+}
+
+// ═══ COLORS ═══
+const COL={min7:"#5b9bf0",dom7:"#e8940a",maj7:"#2bc48a",min7b5:"#9a7ef5",dim7:"#e86060",
+  dom9:"#e8940a",min9:"#5b9bf0",maj9:"#2bc48a",dom7alt:"#e86060",dom7b9:"#e86060",
+  sus4:"#d4a520","7sus":"#d4a520",dom7s5:"#e8940a",dom7s11:"#e8940a",
+  dom11:"#e8940a",dom13:"#e8940a",dim:"#e86060",aug:"#d946ef",
+  min6:"#5b9bf0",maj6:"#2bc48a",six9:"#2bc48a",add9:"#2bc48a",
+  minmaj7:"#c084fc",sus2:"#d4a520","9sus4":"#d4a520"};
+
+// ═══ SVG GENERATORS ═══
+function tinyFretSVG(ch){
+  if(!ch||!ch.sh)return"";
+  const iv=ch.shapeData?.iv;if(!iv)return"";
+  const frets=ch.frets;
+  const has5=ch.sh==="C"||ch.sh==="D";
+  const allS=has5?["G","D","A","E","B"]:["G","D","A","E"];
+  const nStr=allS.length;
+  const used=Object.keys(frets);
+  const vals=Object.values(frets);
+  const mn=Math.min(...vals),mx=Math.max(...vals);
+  const sf=Math.max(0,mn-1),nf=Math.max(3,mx-sf+1);
+  const sg=has5?10:12;
+  const w=110,h=has5?76:70,lp=20,tp=6,fg=22;
+  const sw=has5?[1,1.2,1.5,1.8,2.2]:[1,1.3,1.6,2];
+  const c=COL[ch.type]||"#888";
+  
+  let svg=`<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w}px;display:block;margin:0 auto;">`;
+  if(sf===0)svg+=`<rect x="${lp-1}" y="${tp}" width="2" height="${sg*(nStr-1)}" rx="1" fill="#aa9970"/>`;
+  for(let i=0;i<=nf;i++)svg+=`<line x1="${lp+i*fg}" y1="${tp}" x2="${lp+i*fg}" y2="${tp+sg*(nStr-1)}" stroke="#333" stroke-width="0.5"/>`;
+  for(let i=0;i<nf;i++)svg+=`<text x="${lp+i*fg+fg/2}" y="${tp+sg*(nStr-1)+9}" text-anchor="middle" fill="#555" font-size="6" font-family="monospace">${sf+i+1}</text>`;
+  allS.forEach((s,i)=>{
+    const u=used.includes(s);
+    svg+=`<text x="6" y="${tp+i*sg+3}" text-anchor="middle" fill="${u?'#888':'#333'}" font-size="7" font-weight="bold" font-family="monospace">${s}</text>`;
+    svg+=`<line x1="${lp-4}" y1="${tp+i*sg}" x2="${lp+nf*fg}" y2="${tp+i*sg}" stroke="${u?'#777':'#2a2a2a'}" stroke-width="${sw[i]}" opacity="${u?0.4:0.15}"/>`;
+  });
+  allS.forEach((s,i)=>{
+    if(frets[s]===undefined)return;
+    const f=frets[s];const interval=iv[s];const isR=interval==="R";
+    const cx=f===0?lp-4:lp+(f-sf-1)*fg+fg/2;
+    svg+=`<circle cx="${cx}" cy="${tp+i*sg}" r="5.5" fill="${isR?'#f59e0b':c}" opacity="0.9"/>`;
+    svg+=`<text x="${cx}" y="${tp+i*sg+3}" text-anchor="middle" fill="#fff" font-size="5.5" font-weight="bold" font-family="monospace">${interval}</text>`;
+  });
+  const parts=[];
+  const rootStr=ch.sh==="A"?"E":ch.sh==="B"?"A":"B";
+  const strs=has5?["B","E","D","G"]:ch.sh==="A"?["E","D","G"]:["A","D","G"];
+  strs.forEach(s=>{if(frets[s]!==undefined)parts.push(s+frets[s]);});
+  svg+=`<text x="${w/2}" y="${h-2}" text-anchor="middle" fill="#666" font-size="7" font-family="monospace">${parts.join(" · ")}</text>`;
+  svg+=`<text x="${w-4}" y="${tp+5}" text-anchor="end" fill="${has5?'#c084fc':'#444'}" font-size="6" font-family="monospace">${ch.sh}</text>`;
+  svg+=`</svg>`;
+  return svg;
+}
+
+function detailFretSVG(ch){
+  if(!ch||!ch.sh)return"";
+  const iv=ch.shapeData?.iv;if(!iv)return"";
+  const frets=ch.frets;
+  const has5=ch.sh==="C"||ch.sh==="D";
+  const allS=has5?["G","D","A","E","B"]:["G","D","A","E"];
+  const nStr=allS.length;
+  const used=Object.keys(frets);
+  const vals=Object.values(frets);
+  const mn=Math.min(...vals),mx=Math.max(...vals);
+  const sf=Math.max(0,mn-1),nf=Math.max(4,mx-sf+1);
+  const sg=has5?20:24;
+  const w=280,h=has5?130:120,lp=34,tp=10,fg=48;
+  const sw=has5?[1.5,2,2.5,3,3.5]:[1.5,2,2.5,3];
+  const c=COL[ch.type]||"#888";
+  
+  let svg=`<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w}px;">`;
+  if(sf===0)svg+=`<rect x="${lp-2}" y="${tp}" width="3" height="${sg*(nStr-1)}" rx="1" fill="#c4b48a"/>`;
+  for(let i=0;i<=nf;i++)svg+=`<line x1="${lp+i*fg}" y1="${tp}" x2="${lp+i*fg}" y2="${tp+sg*(nStr-1)}" stroke="#444" stroke-width="0.7"/>`;
+  for(let i=0;i<nf;i++)svg+=`<text x="${lp+i*fg+fg/2}" y="${tp+sg*(nStr-1)+14}" text-anchor="middle" fill="#666" font-size="9" font-family="monospace">${sf+i+1}</text>`;
+  allS.forEach((s,i)=>{
+    const u=used.includes(s);
+    svg+=`<line x1="${lp-8}" y1="${tp+i*sg}" x2="${lp+nf*fg}" y2="${tp+i*sg}" stroke="${u?'#999':'#444'}" stroke-width="${sw[i]}" opacity="${u?0.5:0.2}"/>`;
+    svg+=`<text x="10" y="${tp+i*sg+4}" text-anchor="middle" fill="${u?'#aaa':'#444'}" font-size="11" font-weight="bold" font-family="monospace">${s}</text>`;
+  });
+  allS.forEach((s,i)=>{
+    if(frets[s]===undefined){
+      // Show × for muted strings
+      const muted=(ch.sh==="A"&&s==="A")||(ch.sh==="B"&&s==="E")||
+        ((ch.sh==="C"||ch.sh==="D")&&s==="A");
+      if(muted)svg+=`<text x="${lp+nf*fg+8}" y="${tp+i*sg+4}" fill="#555" font-size="10" font-family="monospace">×</text>`;
+      return;
+    }
+    const f=frets[s];const interval=iv[s];const isR=interval==="R";
+    const cx=f===0?lp-8:lp+(f-sf-1)*fg+fg/2;
+    svg+=`<circle cx="${cx}" cy="${tp+i*sg}" r="11" fill="${isR?'#f59e0b':c}" opacity="0.9"/>`;
+    svg+=`<text x="${cx}" y="${tp+i*sg+3.5}" text-anchor="middle" fill="#fff" font-size="8" font-weight="bold" font-family="monospace">${interval}</text>`;
+  });
+  svg+=`</svg>`;
+  return svg;
+}
+
+// ═══ PRESETS ═══
+const PRESETS=[
+  {name:"Chega de Saudade",key:"Dm/D",chart:`[Intro]
+Gm9 | A7b9 | Dm7 | Dm7 Dm7/C | Bdim7 | Eb/Bb A7 | Dm7 | Eb7#11
+[A]
+Dm | Dm7/C | E7b9 | % | Em7b5/Bb | A7b9 | Dm | Em7b5 A7
+Dm | Bm7b5 E7 | Am | % | Bbmaj7 | % | Em7b5 | A7b9
+[B]
+Dm | Dm7/C | E7b9 | % | Em7b5/Bb | A7b9 | Dm | D7b9
+Gm | A7b9 | Dm | Dm7/C | E7b9/B | A7b9 | Dm | Em7 A7
+[C]
+Dmaj7 | B7/D# | Em7 | % | A7sus | A7 | Ddim7 | Dmaj7
+F#m7 | Fdim7 | Em7 | % | E7 | % | Em7b5 | A7
+[D]
+Dmaj7 | Bm7 | E7 | % | F#7 | % | Bm7 Bbm7 | Am7 D7
+Gmaj7 | Gm7 | F#m7 | B7 | E7 | A7 | F#m7 | B7
+E7 | A7 | D6 | A7`},
+
+  {name:"Autumn Leaves",key:"Gm",chart:`[A]
+Cm7 | F7 | Bbmaj7 | Ebmaj7
+Am7b5 | D7 | Gm7 | Gm7
+[A']
+Cm7 | F7 | Bbmaj7 | Ebmaj7
+Am7b5 | D7 | Gm7 | Gm7
+[B]
+Am7b5 | D7 | Gm7 | Gm7
+Cm7 | F7 | Bbmaj7 | Ebmaj7
+[B']
+Am7b5 | D7 | Gm7 Gb7 | Fm7 Bb7
+Ebmaj7 | Am7b5 D7 | Gm7 | Gm7`},
+
+  {name:"Girl from Ipanema",key:"F",chart:`[A]
+Fmaj7 | Fmaj7 | G7 | G7
+Gm7 | Gb7 | Fmaj7 | Fmaj7
+[A']
+Fmaj7 | Fmaj7 | G7 | G7
+Gm7 | Gb7 | Fmaj7 | Fmaj7
+[B]
+Gbmaj7 | Gbmaj7 | B7 | B7
+F#m7 | F#m7 | D7 | D7
+Gm7 | Gm7 | Eb7 | Eb7
+Am7 | D7 | Gm7 | C7
+[A'']
+Fmaj7 | Fmaj7 | G7 | G7
+Gm7 | Gb7 | Fmaj7 | Fmaj7`},
+
+  {name:"Blue Bossa",key:"Cm",chart:`[A]
+Cm7 | Cm7 | Fm7 | Fm7
+Dm7b5 | G7 | Cm7 | Cm7
+[B]
+Ebm7 | Ab7 | Dbmaj7 | Dbmaj7
+Dm7b5 | G7 | Cm7 | Dm7b5 G7`},
+
+  {name:"All The Things",key:"Ab",chart:`[A]
+Fm7 | Bbm7 | Eb7 | Abmaj7
+Dbmaj7 | Dm7 G7 | Cmaj7 | Cmaj7
+[A']
+Cm7 | Fm7 | Bb7 | Ebmaj7
+Abmaj7 | Am7 D7 | Gmaj7 | Gmaj7
+[B]
+Am7 | D7 | Gmaj7 | Gmaj7
+F#m7b5 | B7 | Emaj7 | C7
+[A'']
+Fm7 | Bbm7 | Eb7 | Abmaj7
+Dbmaj7 | Dbm7 Gb7 | Cm7 | Bdim7
+Bbm7 | Eb7 | Abmaj7 | Abmaj7`},
+
+  {name:"Stella",key:"Bb",chart:`[A]
+Em7b5 | A7 | Cm7 | F7
+Fm7 | Bb7 | Ebmaj7 | Abmaj7
+Em7b5 | A7 | Dm7 | Bbm7 Eb7
+Fmaj7 | Em7b5 A7 | Dm7 | G7
+[B]
+Cm7 | Cm7 | Ab7 | Ab7
+Bbmaj7 | Bbmaj7 | Em7b5 | A7
+Dm7b5 | G7 | Cm7 | F7
+Bbmaj7 | Bbmaj7 | Bbmaj7 | Bbmaj7`},
+
+  {name:"Misty",key:"Eb",chart:`[A]
+Ebmaj7 | Bbm7 Eb7 | Abmaj7 | Abm7 Db7
+Ebmaj7 | Cm7 | Fm7 | Bb7
+[A']
+Ebmaj7 | Bbm7 Eb7 | Abmaj7 | Abm7 Db7
+Ebmaj7 | Cm7 | Fm7 Bb7 | Ebmaj7
+[B]
+Bbm7 | Eb7 | Abmaj7 | Abmaj7
+Am7 | D7 | Ebmaj7 | Fm7 Bb7
+[A'']
+Ebmaj7 | Bbm7 Eb7 | Abmaj7 | Abm7 Db7
+Ebmaj7 | Cm7 | Fm7 Bb7 | Ebmaj7`},
+
+  {name:"Fly Me To The Moon",key:"C",chart:`[A]
+Am7 | Dm7 | G7 | Cmaj7
+Fmaj7 | Bm7b5 | E7 | Am7 A7
+[A']
+Dm7 | G7 | Cmaj7 | Am7
+Dm7 | G7 | Cmaj7 | Bm7b5 E7`},
+
+  {name:"Someday My Prince",key:"Bb",chart:`[A]
+Bbmaj7 | D7 | Ebmaj7 | G7
+Cm7 | G7 | Cm7 | F7
+[A']
+Bbmaj7 | D7 | Ebmaj7 | G7
+Cm7 | Cm7 F7 | Bbmaj7 | Bbmaj7
+[B]
+Dm7 | D7 | Cm7 | Cm7
+F7 | F7 | Cm7 | F7`},
+
+  {name:"Take The A Train",key:"C",chart:`[A]
+Cmaj7 | Cmaj7 | D7 | D7
+Dm7 | G7 | Cmaj7 | Cmaj7
+[B]
+Fmaj7 | Fmaj7 | Fmaj7 | Fmaj7
+D7 | D7 | Dm7 | G7
+[A']
+Cmaj7 | Cmaj7 | D7 | D7
+Dm7 | G7 | Cmaj7 | Cmaj7`},
+
+  {name:"So What",key:"Dm",chart:`[A]
+Dm7 | Dm7 | Dm7 | Dm7
+Dm7 | Dm7 | Dm7 | Dm7
+[B]
+Ebm7 | Ebm7 | Ebm7 | Ebm7
+Ebm7 | Ebm7 | Ebm7 | Ebm7
+[A']
+Dm7 | Dm7 | Dm7 | Dm7
+Dm7 | Dm7 | Dm7 | Dm7`},
+
+  {name:"Summertime",key:"Am",chart:`Am7 | Am7 | E7 | E7
+Am7 | Am7 | Dm7 | Dm7
+Am7 | E7 | Am7 | Am7
+Dm7 | Dm7 | Am7 E7 | Am7`},
+
+  {name:"There Will Never Be",key:"Eb",chart:`[A]
+Ebmaj7 | Ebmaj7 | Dm7 | G7
+Cm7 | Cm7 | Bbm7 | Eb7
+Abmaj7 | Abmaj7 | Am7b5 | D7
+Ebmaj7 | Cm7 | Fm7 | Bb7
+[A']
+Ebmaj7 | Ebmaj7 | Dm7 | G7
+Cm7 | Cm7 | Bbm7 | Eb7
+Abmaj7 | Abmaj7 | Am7b5 | D7
+Ebmaj7 | Cm7 | Fm7 Bb7 | Ebmaj7`},
+
+  {name:"ii-V-I ciclo",key:"All",chart:`Cm7 | F7 | Bbmaj7 | %
+Fm7 | Bb7 | Ebmaj7 | %
+Bbm7 | Eb7 | Abmaj7 | %
+Ebm7 | Ab7 | Dbmaj7 | %
+F#m7 | B7 | Emaj7 | %
+Bm7 | E7 | Amaj7 | %
+Em7 | A7 | Dmaj7 | %
+Am7 | D7 | Gmaj7 | %
+Dm7 | G7 | Cmaj7 | %
+Gm7 | C7 | Fmaj7 | %`},
+
+  {name:"Body and Soul",key:"Db",chart:`[A]
+Ebm7 | Bb7 | Ebm7 Ab7 | Dbmaj7 Gb7
+Fm7 | Edim7 | Ebm7 Ab7 | Dbmaj7
+Ebm7 | Bb7 | Ebm7 Ab7 | Dbmaj7 Gb7
+Fm7 | Edim7 | Ebm7 Ab7 | Dbmaj7
+[B]
+Dmaj7 | Em7 A7 | Dmaj7 | Dm7 G7
+Cmaj7 | Dm7 G7 | Cmaj7 | Ebm7 Ab7
+[A']
+Ebm7 | Bb7 | Ebm7 Ab7 | Dbmaj7 Gb7
+Fm7 | Edim7 | Ebm7 Ab7 | Dbmaj7`},
+
+  {name:"Night and Day",key:"C",chart:`[A]
+Abmaj7 | Abmaj7 | G7 | G7
+Cmaj7 | Cmaj7 | Cmaj7 | Cmaj7
+[A']
+Abmaj7 | Abmaj7 | G7 | G7
+Cmaj7 | Cmaj7 | Cmaj7 | Cmaj7
+[B]
+Dm7 | G7 | Cmaj7 | Am7
+Dm7 | G7 | Cmaj7 | Cmaj7
+[A'']
+Abmaj7 | Abmaj7 | G7 | G7
+Cmaj7 | Cmaj7 | Cmaj7 | Cmaj7`},
+
+  {name:"Satin Doll",key:"C",chart:`[A]
+Dm7 | G7 | Em7 | A7
+Am7 | D7 | Abm7 | Db7
+[A']
+Dm7 | G7 | Em7 | A7
+Am7 | D7 | Abm7 Db7 | Cmaj7
+[B]
+Gm7 | C7 | Fmaj7 | Fmaj7
+Am7 | D7 | Dm7 | G7
+[A'']
+Dm7 | G7 | Em7 | A7
+Am7 | D7 | Abm7 Db7 | Cmaj7`},
+
+  {name:"My Funny Valentine",key:"Cm",chart:`[A]
+Cm | Cm/B | Cm/Bb | Cm/A
+Abmaj7 | Fm7 | Dm7b5 | G7
+[A']
+Cm | Cm/B | Cm/Bb | Cm/A
+Abmaj7 | Fm7 | Dm7b5 | G7
+[B]
+Ebmaj7 | Fm7 | Ebmaj7/G | Fm7
+Ebmaj7 | Dm7 G7 | Cm7 | Bb7
+Ebmaj7 | Fm7 | Ebmaj7/G | Fm7
+Abmaj7 | Dm7b5 G7 | Cm7 | Cm7`},
+
+  {name:"Round Midnight",key:"Ebm",chart:`[A]
+Ebm7 | Ebm7 | Ebm7 Ab7 | Ebm7
+Abm7 Db7 | Gbmaj7 B7 | Bbm7 A7 | Abm7 Db7
+[A']
+Ebm7 | Ebm7 | Ebm7 Ab7 | Ebm7
+Abm7 Db7 | Gbmaj7 B7 | Bbm7 Eb7 | Abm7 Db7
+[B]
+Gbmaj7 | Gbmaj7 | Fm7b5 | Bb7
+Ebm7 | Cm7b5 F7 | Bbm7 | Abm7 Db7
+[A'']
+Ebm7 | Ebm7 | Ebm7 Ab7 | Ebm7
+Abm7 Db7 | Gbmaj7 B7 | Bbm7 Eb7 | Abm7 Db7`},
+
+  {name:"Days of Wine and Roses",key:"F",chart:`[A]
+Fmaj7 | Eb7 | Am7 | D7
+Gm7 | C7 | Am7 | Dm7
+Gm7 | C7 | Am7 | Dm7
+Gm7 | Em7b5 A7 | Dm7 Db7 | Cm7 F7
+[A']
+Bbmaj7 | Bbm7 Eb7 | Am7 | D7
+Gm7 | C7 | Fmaj7 | Fmaj7`},
+
+  {name:"Have You Met Miss Jones",key:"F",chart:`[A]
+Fmaj7 | F#dim7 | Gm7 | C7
+Am7 | Dm7 | Gm7 | C7
+[A']
+Fmaj7 | F#dim7 | Gm7 | C7
+Am7 | Dm7 | Cm7 F7 | Bbmaj7
+[B]
+Abmaj7 | Abmaj7 | Bmaj7 | Bmaj7
+Dmaj7 | Dmaj7 | Gm7 | C7
+[A'']
+Fmaj7 | F#dim7 | Gm7 | C7
+Am7 | Dm7 | Gm7 C7 | Fmaj7`},
+
+  {name:"What Is This Thing",key:"Ab",chart:`[A]
+Bbm7 | Eb7 | Abmaj7 | Abmaj7
+Dm7 | G7 | Cmaj7 | Cmaj7
+[B]
+Cm7 | F7 | Bbmaj7 | Bbmaj7
+Bbm7 | Eb7 | Abmaj7 | Abmaj7
+[C]
+Dm7 | G7 | Cmaj7 | Cmaj7
+Am7 Dm7 | G7 | Cmaj7 | Cmaj7
+[A']
+Bbm7 | Eb7 | Abmaj7 | Abmaj7
+Dm7 | G7 | Cmaj7 | Cmaj7`},
+
+  {name:"Alone Together",key:"Dm",chart:`[A]
+Dm7 | Em7b5 A7 | Dm7 | Em7b5 A7
+Dm7 | Am7b5 D7 | Gm7 | Gm7
+Bbm7 | Eb7 | Fmaj7 | Em7b5 A7
+[B]
+Dm7 | Em7b5 A7 | Dm7 | Em7b5 A7
+Dm7 | Am7b5 D7 | Gm7 | Gm7
+Bbm7 Eb7 | Fmaj7 | Em7b5 | A7
+[C]
+Fmaj7 | Em7b5 A7 | Dm7 | Cm7 F7
+Bbmaj7 | Em7b5 A7 | Dm7 | Dm7`},
+
+  {name:"Just Friends",key:"C",chart:`[A]
+Cmaj7 | Cmaj7 | Cm7 | F7
+Bbmaj7 | Bbmaj7 | Bbm7 | Eb7
+Abmaj7 | Am7 D7 | Gmaj7 | Am7 D7
+[B]
+Dm7 | G7 | Em7 | A7
+Dm7 | G7 | Cmaj7 | Cmaj7
+Am7 | D7 | Dm7 | G7`},
+
+  {name:"Beautiful Love",key:"Dm",chart:`Em7b5 | A7 | Dm7 | Dm7
+Gm7 | C7 | Fmaj7 | E7
+Em7b5 | A7 | Dm7 | Dm7
+Gm7 | Bb7 | Em7b5 | A7`},
+
+  {name:"I Remember You",key:"F",chart:`[A]
+Fmaj7 | Bm7 E7 | Fmaj7 | Cm7 F7
+Bbmaj7 | Bbm7 Eb7 | Abmaj7 | Gm7 C7
+[A']
+Fmaj7 | Bm7 E7 | Fmaj7 | Cm7 F7
+Bbmaj7 | Bbm7 Eb7 | Abmaj7 | Abm7 Db7
+[B]
+Gbmaj7 | Abm7 Db7 | Gbmaj7 | Gm7 C7
+[A'']
+Fmaj7 | Bm7 E7 | Fmaj7 | Cm7 F7
+Bbmaj7 | Am7 D7 | Gm7 C7 | Fmaj7`},
+
+  {name:"Donna Lee",key:"Ab",chart:`Abmaj7 | F7 | Bb7 | Bb7
+Bbm7 | Eb7 | Abmaj7 | Ebm7 Ab7
+Dbmaj7 | Dm7 G7 | Cmaj7 | Cm7 F7
+Fm7 | Bb7 | Bbm7 | Eb7
+Abmaj7 | F7 | Bb7 | Bb7
+Bbm7 | Eb7 | Abmaj7 | Ebm7 Ab7
+Dbmaj7 | Dm7 G7 | Cm7 | Bdim7
+Bbm7 | Eb7 | Abmaj7 | Gm7b5 C7`},
+
+  {name:"Yesterdays",key:"Dm",chart:`Dm7 | Dm7 | Dm7 | Dm7
+Em7b5 | A7 | Dm7 | Dm7
+Em7b5 | A7 | Dm7 Dm7/C | Bm7b5 Bb7
+Am7 | D7 | Gm7 | A7
+Dm7 | Dm7 | Dm7 | Dm7
+Em7b5 | A7 | Dm7 | Dm7`},
+
+  {name:"Corcovado",key:"C",chart:`[A]
+Am7 | Am7 | Ab7 | Ab7
+Gm7 | C7 | Fmaj7 | Fmaj7
+Fm7 | Fm7 | Em7 | A7
+Dm7 | Dm7 | G7 | G7
+[B]
+Cmaj7 | Cmaj7 | C6 | C6
+D7 | D7 | Dm7 | G7
+Cmaj7 | Cmaj7 | C6 | C6
+D7 | D7 | Dm7 G7 | Cmaj7`},
+
+  {name:"Wave",key:"D",chart:`[A]
+Dmaj7 | Dmaj7 | Ddim7 | Ddim7
+Dm7 | G7 | Gm7 | C7
+F#m7 | B7 | Em7 | A7
+[B]
+Dmaj7 | Dmaj7 | Ddim7 | Ddim7
+Dm7 | G7 | Gm7 | C7
+F#m7 | B7 | Em7 A7 | Dmaj7`},
+
+  {name:"Black Orpheus",key:"Am",chart:`[A]
+Am7 | Bm7b5 E7 | Am7 | Bm7b5 E7
+Am7 | Am7 | Dm7 | G7
+Cmaj7 | Cmaj7 | Fmaj7 | Fmaj7
+Bm7b5 | E7 | Am7 | Am7
+[B]
+Dm7 | G7 | Cmaj7 | A7
+Dm7 | G7 | Cmaj7 | C7
+Fmaj7 | Fmaj7 | Bm7b5 | E7
+Am7 | Dm7 | E7 | Am7`},
+
+  {name:"On Green Dolphin St",key:"Eb",chart:`[A]
+Ebmaj7 | Ebmaj7 | Ebmaj7 | Ebmaj7
+Em7 | A7 | Ebmaj7 | Ebmaj7
+Fm7 | Bb7 | Ebmaj7 | Ebmaj7
+F#m7 | B7 | Fm7 | Bb7
+[B]
+Ebmaj7 | Ebmaj7 | Am7 | D7
+Gm7 | Gm7 | Cm7 | F7
+Fm7 | Bb7 | Ebmaj7 | Cm7
+Fm7 | Bb7 | Ebmaj7 | Ebmaj7`},
+
+  {name:"Desafinado",key:"F",chart:`[A]
+Fmaj7 | Fmaj7 | G7 | G7
+Gm7 | C7 | Fmaj7 | Fmaj7
+G7 | G7 | Gbmaj7 | Gbmaj7
+Fmaj7 | Fmaj7 | G7 | G7
+Gm7 | C7 | Fmaj7 | Fmaj7
+[B]
+Am7b5 | D7 | Gm7 | A7
+Dm7 | Dm7 | Bm7 | E7
+Amaj7 | Bbm7 Eb7 | Abmaj7 | Db7
+Gm7 | C7 | Fmaj7 | Fmaj7`},
+
+  {name:"Darn That Dream",key:"G",chart:`[A]
+Gmaj7 | Bbm7 Eb7 | Am7 | Cm7 F7
+Gmaj7 Bb7 | Eb7 Ab7 | Am7 D7 | Bm7 E7
+[A']
+Am7 | D7 | Bm7 | Em7
+Am7 | D7 | Gmaj7 | Am7 D7`},
+
+  {name:"Cherokee",key:"Bb",chart:`[A]
+Bbmaj7 | Bbmaj7 | Fm7 | Bb7
+Ebmaj7 | Ebmaj7 | Ab7 | Ab7
+Bbmaj7 | Bbmaj7 | C7 | C7
+Cm7 | G7 | Cm7 | F7
+[B]
+C#maj7 | C#maj7 | F#m7 | B7
+Emaj7 | Emaj7 | Am7 | D7
+Gmaj7 | Gmaj7 | Cm7 | F7
+[A']
+Bbmaj7 | Bbmaj7 | Fm7 | Bb7
+Ebmaj7 | Ebmaj7 | Ab7 | Ab7
+Bbmaj7 | Bbmaj7 | C7 | C7
+Cm7 | F7 | Bbmaj7 | Bbmaj7`},
+];
+
+// ═══ STATE ═══
+let state={chartText:"",editing:true,selectedBar:null,activeName:null,displayBars:[],optimized:[]};
+
+function processChart(){
+  const parsed=parseChart(state.chartText);
+  const flat=[];
+  for(const b of parsed)if(b.type==="bar")for(const c of b.chords)flat.push(c);
+  const opt=optimize(flat);
+  state.optimized=opt;
+  let i=0;
+  state.displayBars=parsed.map(b=>{
+    if(b.type==="sec")return b;
+    return{...b,chords:b.chords.map(()=>{const o=opt[i];i++;return o;})};
+  });
+}
+
+function render(){
+  const inp=document.getElementById("input-area");
+  const editArea=document.getElementById("edit-area");
+  const chartDisp=document.getElementById("chart-display");
+  const grid=document.getElementById("chart-grid");
+  const detail=document.getElementById("detail");
+  
+  if(state.editing){
+    inp.style.display="block";editArea.style.display="none";chartDisp.style.display="none";
+    document.getElementById("btn-analyze").disabled=!state.chartText.trim();
+    return;
+  }
+  
+  inp.style.display="none";editArea.style.display="block";chartDisp.style.display="block";
+  
+  // Render presets active state
+  document.querySelectorAll(".preset-btn").forEach(b=>{
+    b.classList.toggle("active",b.dataset.name===state.activeName);
+  });
+  
+  // Build grid
+  let html="";
+  state.displayBars.forEach((bar,bi)=>{
+    if(bar.type==="sec"){
+      html+=`<div class="sec-label${bi>0?' mt':''}">${bar.label}</div>`;
+      return;
+    }
+    const isSel=state.selectedBar===bi;
+    html+=`<div class="bar-cell${isSel?' selected':''}" data-bar="${bi}">`;
+    html+=`<div style="text-align:center;margin-bottom:1px;">`;
+    bar.chords.forEach(ch=>{
+      if(!ch)return;
+      const c=COL[ch.type]||"#888";
+      const fs=bar.chords.length>1?10:12;
+      html+=`<div class="mono" style="font-size:${fs}px;font-weight:700;color:${c};line-height:1.2;">${ch.symbol}</div>`;
+    });
+    html+=`</div>`;
+    bar.chords.forEach(ch=>{html+=tinyFretSVG(ch);});
+    html+=`</div>`;
+  });
+  grid.innerHTML=html;
+  
+  // Click handlers
+  grid.querySelectorAll(".bar-cell").forEach(cell=>{
+    cell.addEventListener("click",()=>{
+      const bi=parseInt(cell.dataset.bar);
+      state.selectedBar=state.selectedBar===bi?null:bi;
+      render();
+    });
+  });
+  
+  // Detail panel
+  if(state.selectedBar!==null&&state.displayBars[state.selectedBar]?.type==="bar"){
+    const bar=state.displayBars[state.selectedBar];
+    let dhtml="";
+    bar.chords.forEach((ch,ci)=>{
+      if(!ch)return;
+      const c=COL[ch.type]||"#888";
+      const rs=ch.sh==="A"?"E":ch.sh==="B"?"A":"B";
+      if(ci>0)dhtml+=`<div style="border-top:1px solid #1e1e1e;margin:10px 0;"></div>`;
+      dhtml+=`<div class="detail-header">`;
+      dhtml+=`<span class="detail-symbol" style="color:${c};">${ch.symbol}</span>`;
+      dhtml+=`<span class="detail-info">Shape ${ch.sh} · ${rs}:${ch.rf}</span>`;
+      dhtml+=`</div>`;
+      dhtml+=detailFretSVG(ch);
+      dhtml+=`<div class="detail-intervals">`;
+      const iv=ch.shapeData?.iv||{};
+      Object.entries(iv).forEach(([s,v])=>{
+        const isR=v==="R";
+        dhtml+=`<div class="iv-box" style="background:${isR?'#f59e0b10':c+'10'};">`;
+        dhtml+=`<div class="iv-label">${s}:${ch.frets[s]}</div>`;
+        dhtml+=`<div class="iv-value" style="color:${isR?'#f59e0b':c};">${v}</div>`;
+        dhtml+=`</div>`;
+      });
+      dhtml+=`</div>`;
+    });
+    detail.innerHTML=dhtml;
+    detail.style.display="block";
+  }else{
+    detail.style.display="none";
+  }
+  
+  // Stats
+  const total=state.optimized.filter(c=>c).length;
+  const sa=state.optimized.filter(c=>c?.sh==="A").length;
+  const sb=state.optimized.filter(c=>c?.sh==="B").length;
+  const scd=state.optimized.filter(c=>c?.sh==="C"||c?.sh==="D").length;
+  const bars=state.displayBars.filter(b=>b.type==="bar").length;
+  const highPos=state.optimized.filter(c=>c&&c.rf>12).length;
+  let shapeTxt=`${sa}A / ${sb}B`;
+  if(scd>0)shapeTxt+=` / ${scd}${globalStringCount===5?'(5c)':''}`;
+  let statsHtml=`
+    <div><div class="stat-num" style="color:#f59e0b;">${bars}</div><div class="stat-label">battute</div></div>
+    <div><div class="stat-num" style="color:#5b9bf0;">${total}</div><div class="stat-label">accordi</div></div>
+    <div><div class="stat-num" style="color:#2bc48a;">${shapeTxt}</div><div class="stat-label">shapes</div></div>
+  `;
+  if(globalMinFret>0)statsHtml+=`<div><div class="stat-num" style="color:#c084fc;">${highPos}</div><div class="stat-label">8va alta</div></div>`;
+  document.getElementById("stats").innerHTML=statsHtml;
+  const mfNote=globalMinFret>0?` · min tasto: ${globalMinFret}`:"";
+  document.getElementById("footer").textContent=`Tocca una battuta per il dettaglio${mfNote}`;
+}
+
+// ═══ INIT ═══
+function init(){
+  // Render preset buttons
+  // Min fret buttons
+  const mfContainer=document.getElementById("minfret-btns");
+  [0,3,4,5,7].forEach(mf=>{
+    const b=document.createElement("button");
+    const label=mf===0?"Nessuno":"≥ "+mf;
+    b.textContent=label;b.dataset.mf=mf;
+    b.style.cssText=`padding:4px 10px;border-radius:6px;border:1px solid ${mf===4?'#f59e0b55':'#1e1e1e'};background:${mf===4?'#f59e0b15':'#121212'};color:${mf===4?'#fbbf24':'#666'};font-size:10px;font-weight:600;cursor:pointer;`;
+    b.addEventListener("click",()=>{
+      globalMinFret=mf;
+      // Re-style all buttons
+      mfContainer.querySelectorAll("button").forEach(btn=>{
+        const active=parseInt(btn.dataset.mf)===mf;
+        btn.style.borderColor=active?'#f59e0b55':'#1e1e1e';
+        btn.style.background=active?'#f59e0b15':'#121212';
+        btn.style.color=active?'#fbbf24':'#666';
+      });
+      if(state.chartText.trim()&&!state.editing){
+        state.selectedBar=null;processChart();render();
+      }
+    });
+    mfContainer.appendChild(b);
+  });
+
+  // String count toggle
+  const scContainer=document.getElementById("strings-btns");
+  [4,5].forEach(n=>{
+    const b=document.createElement("button");
+    b.textContent=n+" corde";b.dataset.sc=n;
+    const isActive=n===globalStringCount;
+    b.style.cssText=`padding:4px 14px;border-radius:6px;border:1px solid ${isActive?'#c084fc55':'#1e1e1e'};background:${isActive?'#c084fc15':'#121212'};color:${isActive?'#c084fc':'#666'};font-size:10px;font-weight:600;cursor:pointer;`;
+    b.addEventListener("click",()=>{
+      globalStringCount=n;
+      scContainer.querySelectorAll("button").forEach(btn=>{
+        const active=parseInt(btn.dataset.sc)===n;
+        btn.style.borderColor=active?'#c084fc55':'#1e1e1e';
+        btn.style.background=active?'#c084fc15':'#121212';
+        btn.style.color=active?'#c084fc':'#666';
+      });
+      if(state.chartText.trim()&&!state.editing){
+        state.selectedBar=null;processChart();render();
+      }
+    });
+    scContainer.appendChild(b);
+  });
+
+  const pc=document.getElementById("presets");
+  
+  // ─── Category mapping ───
+  const CATS={
+    "Bossa Nova":["Chega de Saudade","Girl from Ipanema","Corcovado","Wave","Black Orpheus","Desafinado"],
+    "Ballad":["Body and Soul","Misty","My Funny Valentine","Round Midnight","Darn That Dream","Yesterdays"],
+    "Swing / Classic":["Autumn Leaves","Fly Me To The Moon","Satin Doll","Take The A Train","Someday My Prince",
+      "Night and Day","There Will Never Be","Days of Wine and Roses","Have You Met Miss Jones",
+      "What Is This Thing","I Remember You","Just Friends","Beautiful Love","Alone Together","On Green Dolphin St"],
+    "Bebop / Up-tempo":["Donna Lee","Cherokee","Blue Bossa","Stella"],
+    "Modal / Blues":["So What","Summertime","All The Things"],
+    "Esercizi":["ii-V-I ciclo"],
+  };
+  
+  // Build categorized menu
+  const menuList=document.getElementById("menu-list");
+  let menuHtml="";
+  for(const[catName,names] of Object.entries(CATS)){
+    menuHtml+=`<div class="menu-cat"><div class="menu-cat-title">${catName}</div>`;
+    for(const name of names){
+      const p=PRESETS.find(pr=>pr.name===name);
+      if(!p)continue;
+      menuHtml+=`<div class="menu-item" data-name="${p.name}" data-search="${p.name.toLowerCase()}">`;
+      menuHtml+=`<span class="menu-item-name">${p.name}</span>`;
+      menuHtml+=`<span class="menu-item-key">${p.key}</span>`;
+      menuHtml+=`</div>`;
+    }
+    menuHtml+=`</div>`;
+  }
+  menuList.innerHTML=menuHtml;
+  
+  // Menu item click handlers
+  menuList.querySelectorAll(".menu-item").forEach(item=>{
+    item.addEventListener("click",()=>{
+      const name=item.dataset.name;
+      const p=PRESETS.find(pr=>pr.name===name);
+      if(!p)return;
+      state.chartText=p.chart.trim();state.activeName=p.name;state.editing=false;state.selectedBar=null;
+      document.getElementById("chart-input").value=state.chartText;
+      document.getElementById("current-standard").textContent=p.name;
+      document.getElementById("current-standard").classList.add("current");
+      toggleMenu();
+      processChart();render();
+      // Update active states
+      menuList.querySelectorAll(".menu-item").forEach(mi=>mi.classList.toggle("active",mi.dataset.name===name));
+    });
+  });
+  
+  // Search filter
+  document.getElementById("menu-search").addEventListener("input",(e)=>{
+    const q=e.target.value.toLowerCase().trim();
+    menuList.querySelectorAll(".menu-item").forEach(item=>{
+      item.classList.toggle("hidden",q&&!item.dataset.search.includes(q));
+    });
+    // Hide empty categories
+    menuList.querySelectorAll(".menu-cat").forEach(cat=>{
+      const visible=cat.querySelectorAll(".menu-item:not(.hidden)").length;
+      cat.style.display=visible>0?"block":"none";
+    });
+  });
+
+  const ta=document.getElementById("chart-input");
+  ta.addEventListener("input",()=>{
+    state.chartText=ta.value;state.activeName=null;
+    document.getElementById("btn-analyze").disabled=!state.chartText.trim();
+  });
+  
+  document.getElementById("btn-analyze").addEventListener("click",()=>{
+    state.editing=false;state.selectedBar=null;processChart();render();
+  });
+  document.getElementById("btn-edit").addEventListener("click",()=>{
+    state.editing=true;render();
+  });
+  
+  render();
+}
+
+// ─── Menu toggle ───
+function toggleMenu(){
+  const overlay=document.getElementById("menu-overlay");
+  const trigger=document.getElementById("menu-trigger");
+  const isOpen=overlay.classList.contains("open");
+  overlay.classList.toggle("open");
+  trigger.classList.toggle("open");
+  if(!isOpen){
+    document.getElementById("menu-search").value="";
+    document.getElementById("menu-search").dispatchEvent(new Event("input"));
+    // Scroll to top
+    overlay.scrollTop=0;
+    // Focus search after small delay
+    setTimeout(()=>document.getElementById("menu-search").focus(),100);
+  }
+  document.body.style.overflow=isOpen?"":"hidden";
+}
+
+init();
+</script>
+</body>
+</html>
